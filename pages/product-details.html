@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Details | XCM Store</title>
+  <meta name="description" content="Detailed specifications, warranty terms, service tiers, and verified customer reviews on XCM Store." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container" id="product-details-root">
+      <div class="card" style="text-align:center;padding:48px;">Loading product details...</div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import { auth } from '../js/firebase-config.js';
+    import {
+      initLayout,
+      escapeHtml,
+      formatCurrency,
+      formatDate,
+      pageUrl,
+      resolveAssetUrl,
+      showToast,
+    } from '../js/utils.js';
+    import {
+      loadProductById,
+      loadProductReviews,
+      submitProductReview,
+      isInWishlist,
+      toggleWishlist,
+    } from '../js/products.js';
+    import { addToCart } from '../js/cart.js';
+
+    initLayout({});
+
+    const productId = new URLSearchParams(window.location.search).get('id');
+    const root = document.getElementById('product-details-root');
+
+    (async () => {
+      const product = await loadProductById(productId);
+      if (!product) {
+        root.innerHTML = `
+          <div class="card" style="text-align:center;padding:52px 24px;">
+            <h1 class="font-display">Product Not Found</h1>
+            <p class="text-muted">The requested digital product may have been archived or removed.</p>
+            <a href="${pageUrl('products.html')}" class="btn btn-primary">Return to Catalog</a>
+          </div>
+        `;
+        return;
+      }
+
+      document.title = `${product.name} | XCM Store`;
+      let selectedPkg = Array.isArray(product.servicePackages) && product.servicePackages.length > 0
+        ? product.servicePackages[0]
+        : null;
+      let quantity = 1;
+
+      const reviews = await loadProductReviews(product.id);
+      const fav = isInWishlist(product.id);
+      const specs = product.specifications ? Object.entries(product.specifications) : [];
+
+      function currentUnitPrice() {
+        if (selectedPkg) return Number(selectedPkg.price);
+        return product.discountPrice && product.discountPrice < product.originalPrice
+          ? Number(product.discountPrice)
+          : Number(product.originalPrice);
+      }
+
+      function render() {
+        const hasDiscount = !selectedPkg && product.discountPrice && product.discountPrice < product.originalPrice;
+        root.innerHTML = `
+          <div style="margin-bottom:18px;font-size:12.5px;" class="text-muted">
+            <a href="${pageUrl('index.html')}">Home</a> /
+            <a href="${pageUrl('products.html')}?category=${encodeURIComponent(product.categoryId)}">Catalog</a> /
+            <span style="color:#fff;">${escapeHtml(product.name)}</span>
+          </div>
+
+          <div class="details-grid">
+            <div style="display:flex;flex-direction:column;gap:20px;">
+              <div class="card" style="padding:12px;overflow:hidden;">
+                <img
+                  src="${escapeHtml(resolveAssetUrl(product.images?.[0]))}"
+                  alt="${escapeHtml(product.name)}"
+                  style="width:100%;max-height:420px;object-fit:cover;border-radius:12px;"
+                />
+              </div>
+
+              <div class="card">
+                <h2 style="margin:0 0 12px;font-size:18px;">Product Overview &amp; Specifications</h2>
+                <p class="text-muted" style="margin:0 0 18px;white-space:pre-line;">${escapeHtml(product.description)}</p>
+
+                ${
+                  specs.length > 0
+                    ? `<div class="grid-2" style="gap:10px;">
+                        ${specs
+                          .map(
+                            ([k, v]) => `
+                          <div style="padding:10px 12px;border-radius:8px;background:#0d0d11;border:1px solid var(--border-subtle);">
+                            <div class="text-dim" style="font-size:11px;">${escapeHtml(k)}</div>
+                            <strong style="font-size:13px;">${escapeHtml(v)}</strong>
+                          </div>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+
+                ${
+                  product.productType === 'service'
+                    ? `<div style="margin-top:16px;padding:14px;border-radius:10px;background:#0d0d11;border:1px solid var(--border-subtle);font-size:12.5px;">
+                        <div><strong>Estimated Delivery:</strong> ${escapeHtml(product.deliveryEstimate || '48 Hours')}</div>
+                        <div style="margin-top:6px;"><strong>Client Requirements:</strong> ${escapeHtml(product.customerRequirements || 'Provided inside Discord ticket.')}</div>
+                        <div style="margin-top:6px;"><strong>Revisions:</strong> ${escapeHtml(product.revisionPolicy || 'Standard revision policy applies.')}</div>
+                      </div>`
+                    : ''
+                }
+                ${
+                  Array.isArray(product.videos) && product.videos.length > 0
+                    ? `<div style="margin-top:18px;">
+                        <h3 style="margin:0 0 10px;font-size:15px;">Product Video Showcase</h3>
+                        ${product.videos
+                          .map(
+                            (v) =>
+                              `<video controls preload="metadata" src="${escapeHtml(resolveAssetUrl(v))}" style="width:100%;max-height:320px;border-radius:10px;background:#000;margin-bottom:8px;"></video>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+                ${
+                  Array.isArray(product.attachments) && product.attachments.length > 0
+                    ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+                        ${product.attachments
+                          .map(
+                            (a, idx) =>
+                              `<a href="${escapeHtml(resolveAssetUrl(a))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">📎 View Attachment ${idx + 1}</a>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div class="card" style="position:sticky;top:90px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <span class="status-badge status-pending">${escapeHtml(product.sellerName || 'XCM Network Official')}</span>
+                <span class="text-gold" style="font-size:13px;font-weight:700;">★ ${Number(product.rating || 5).toFixed(1)} (${Number(product.reviewCount || reviews.length)} reviews)</span>
+              </div>
+
+              <h1 class="font-display" style="margin:0 0 12px;font-size:24px;line-height:1.25;">${escapeHtml(product.name)}</h1>
+
+              <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:16px;">
+                <span class="price-current" style="font-size:28px;" id="detail-price-display">${formatCurrency(currentUnitPrice())}</span>
+                ${hasDiscount ? `<span class="price-old" style="font-size:15px;">${formatCurrency(product.originalPrice)}</span>` : ''}
+              </div>
+
+              <div class="alert alert-success" style="margin-bottom:16px;">
+                <strong>Warranty:</strong> ${escapeHtml(product.warranty || '30-Day Full Replacement Warranty')}<br />
+                <strong>Availability:</strong> ${Number(product.stockQuantity || 0) > 0 ? `${product.stockQuantity} available for fulfillment` : 'Made to order'}
+              </div>
+
+              ${
+                Array.isArray(product.servicePackages) && product.servicePackages.length > 0
+                  ? `<div style="margin-bottom:18px;">
+                      <label class="form-label" style="display:block;margin-bottom:8px;">Select Service Tier</label>
+                      <div style="display:flex;flex-direction:column;gap:8px;">
+                        ${product.servicePackages
+                          .map(
+                            (pkg, idx) => `
+                          <div class="package-option ${selectedPkg?.name === pkg.name ? 'selected' : ''}" data-pkg-idx="${idx}">
+                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                              <strong>${escapeHtml(pkg.name)}</strong>
+                              <span class="font-mono text-gold">${formatCurrency(pkg.price)}</span>
+                            </div>
+                            <div class="text-dim" style="font-size:11.5px;margin-top:4px;">${(pkg.features || []).map((f) => escapeHtml(f)).join(' · ')}</div>
+                          </div>`
+                          )
+                          .join('')}
+                      </div>
+                    </div>`
+                  : ''
+              }
+
+              <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;">
+                <label class="form-label" style="margin:0;">Quantity</label>
+                <button type="button" class="btn btn-secondary btn-sm" id="qty-minus">-</button>
+                <span class="font-mono" id="qty-val" style="min-width:24px;text-align:center;">${quantity}</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="qty-plus">+</button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <button type="button" class="btn btn-primary btn-lg btn-block" id="detail-buy-now">Buy Now via Bank Escrow →</button>
+                <div style="display:flex;gap:10px;">
+                  <button type="button" class="btn btn-secondary btn-block" id="detail-add-cart">🛒 Add to Cart</button>
+                  <button type="button" class="btn btn-secondary" id="detail-wishlist">${fav ? '♥ Saved' : '♡ Save'}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section style="margin-top:42px;">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title" style="font-size:22px;">Verified Buyer Reviews (${reviews.length})</h2>
+                <p class="section-sub">Only customers with a Completed order for this item may post a review.</p>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                ${
+                  reviews.length === 0
+                    ? '<div class="card text-muted">No reviews published for this product yet.</div>'
+                    : reviews
+                        .map(
+                          (r) => `
+                      <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                          <strong>${escapeHtml(r.userName)}</strong>
+                          <span class="text-gold">${'★'.repeat(Number(r.rating || 5))}</span>
+                        </div>
+                        <p class="text-muted" style="margin:0 0 6px;font-size:13px;">${escapeHtml(r.comment)}</p>
+                        <div class="text-dim" style="font-size:11px;">${formatDate(r.createdAt)}</div>
+                      </div>`
+                        )
+                        .join('')
+                }
+              </div>
+
+              <div class="card">
+                <h3 style="margin:0 0 12px;font-size:16px;">Leave a Verified Review</h3>
+                <form id="review-form" style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="form-group">
+                    <label class="form-label">Star Rating</label>
+                    <select class="select" name="rating">
+                      <option value="5">5 Stars — Exceptional</option>
+                      <option value="4">4 Stars — Solid</option>
+                      <option value="3">3 Stars — Acceptable</option>
+                      <option value="2">2 Stars — Subpar</option>
+                      <option value="1">1 Star — Poor</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Your Experience</label>
+                    <textarea class="textarea" name="comment" rows="3" required placeholder="Share feedback on delivery speed and quality..."></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-secondary btn-sm">Submit Verified Review</button>
+                </form>
+              </div>
+            </div>
+          </section>
+        `;
+
+        root.querySelectorAll('[data-pkg-idx]').forEach((el) => {
+          el.addEventListener('click', () => {
+            selectedPkg = product.servicePackages[Number(el.getAttribute('data-pkg-idx'))];
+            render();
+          });
+        });
+
+        document.getElementById('qty-minus')?.addEventListener('click', () => {
+          quantity = Math.max(1, quantity - 1);
+          document.getElementById('qty-val').textContent = String(quantity);
+        });
+        document.getElementById('qty-plus')?.addEventListener('click', () => {
+          quantity = Math.min(20, quantity + 1);
+          document.getElementById('qty-val').textContent = String(quantity);
+        });
+
+        document.getElementById('detail-add-cart')?.addEventListener('click', () => {
+          addToCart(product, quantity, selectedPkg);
+        });
+        document.getElementById('detail-buy-now')?.addEventListener('click', () => {
+          addToCart(product, quantity, selectedPkg);
+          window.location.href = pageUrl('checkout.html');
+        });
+        document.getElementById('detail-wishlist')?.addEventListener('click', async (e) => {
+          const next = await toggleWishlist(product.id);
+          e.target.textContent = next.includes(product.id) ? '♥ Saved' : '♡ Save';
+        });
+
+        document.getElementById('review-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!auth.currentUser) {
+            showToast('Sign in first to post a verified review.', 'error');
+            return;
+          }
+          const fd = new FormData(e.target);
+          try {
+            const newRev = await submitProductReview({
+              productId: product.id,
+              rating: Number(fd.get('rating')),
+              comment: String(fd.get('comment')),
+            });
+            reviews.unshift(newRev);
+            showToast('Verified review published!', 'success');
+            render();
+          } catch (err) {
+            showToast(err.message || 'Could not submit review.', 'error');
+          }
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

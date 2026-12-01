@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Support &amp; Ticket Dispatch | XCM Store</title>
+  <meta name="description" content="Contact XCM Network Support, open a Discord verification ticket, or submit a customer inquiry linked to your 8-digit order code." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">XCM Customer Support &amp; Ticket Dispatch</h1>
+          <p class="section-sub">Fast verification assistance, Discord ticket handover, and warranty claim help.</p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:28px;">
+        <div class="card">
+          <div class="category-icon-box" style="margin-bottom:12px;">💬</div>
+          <h2 style="margin:0 0 8px;font-size:18px;">Official XCM Discord Server</h2>
+          <p class="text-muted" style="margin:0 0 16px;">
+            Join our Discord community to claim verified account credentials, coordinate custom service builds, or ask about an 8-digit order code.
+          </p>
+          <a id="support-discord-link" href="https://discord.gg/xcmnetwork" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+            Join Official Discord →
+          </a>
+        </div>
+
+        <div class="card">
+          <div class="category-icon-box" style="margin-bottom:12px;">✉️</div>
+          <h2 style="margin:0 0 8px;font-size:18px;">Corporate Support Desk</h2>
+          <p class="text-muted" style="margin:0 0 10px;">
+            Direct email desk for billing reconciliation, marketplace seller onboarding, and compliance requests:
+          </p>
+          <div class="font-mono text-gold" id="support-email-display" style="font-size:15px;font-weight:700;">support@xcmnetwork.com</div>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:700px;">
+        <h2 style="margin:0 0 8px;font-size:18px;">Send Support Notification to XCM Staff</h2>
+        <p class="text-muted" style="margin:0 0 16px;font-size:13px;">
+          Dispatches a priority alert directly into the XCM Staff Admin inbox.
+        </p>
+
+        <div id="support-auth-notice" class="alert alert-warning hidden" style="margin-bottom:14px;">
+          Sign in first so staff can verify your account and respond directly to your dashboard.
+          <a href="login.html?redirect=support.html" class="text-gold" style="font-weight:700;margin-left:6px;">Sign In →</a>
+        </div>
+
+        <div id="support-success-box" class="alert alert-success hidden" style="margin-bottom:14px;"></div>
+
+        <form id="support-ticket-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">8-Digit Order Code (Optional)</label>
+              <input type="text" class="input font-mono" id="sup-order-code" placeholder="48291034" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Inquiry Topic</label>
+              <select class="select" id="sup-topic">
+                <option value="Payment Verification">Payment Verification / Slip Review</option>
+                <option value="Discord Handover">Discord Ticket / Credential Handover</option>
+                <option value="Warranty Claim">Warranty Replacement Claim</option>
+                <option value="Marketplace Seller">Seller Onboarding / Payout Inquiry</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Message Details</label>
+            <textarea class="textarea" id="sup-message" rows="4" required placeholder="Describe how our team can assist you..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" id="sup-submit-btn" style="align-self:flex-start;">Submit Inquiry to Staff</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import { auth, apiFetch } from '../js/firebase-config.js';
+    import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+    import { initLayout, fetchSiteSettings, showToast } from '../js/utils.js';
+
+    initLayout({ activeNav: 'support' });
+
+    fetchSiteSettings().then((settings) => {
+      const dLink = document.getElementById('support-discord-link');
+      const eDisp = document.getElementById('support-email-display');
+      if (dLink && settings.discordInviteUrl) dLink.href = settings.discordInviteUrl;
+      if (eDisp && settings.supportEmail) eDisp.textContent = settings.supportEmail;
+    });
+
+    const notice = document.getElementById('support-auth-notice');
+    const submitBtn = document.getElementById('sup-submit-btn');
+
+    onAuthStateChanged(auth, (fbUser) => {
+      notice.classList.toggle('hidden', Boolean(fbUser));
+      submitBtn.disabled = !fbUser;
+    });
+
+    document.getElementById('support-ticket-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = auth.currentUser;
+      if (!user) {
+        showToast('Please sign in first to dispatch a support alert.', 'error');
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+      const orderCode = document.getElementById('sup-order-code').value.trim();
+      const topic = document.getElementById('sup-topic').value;
+      const message = document.getElementById('sup-message').value.trim();
+
+      try {
+        await apiFetch('api/support', {
+          method: 'POST',
+          requireAuthToken: true,
+          body: { orderCode, topic, message },
+        });
+        document.getElementById('support-success-box').textContent =
+          'Your support alert has been logged directly for XCM Staff review.';
+        document.getElementById('support-success-box').classList.remove('hidden');
+        e.target.reset();
+        showToast('Support inquiry sent!', 'success');
+      } catch (err) {
+        showToast(err.message || 'Unable to send inquiry right now.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Inquiry to Staff';
+      }
+    });
+  </script>
+</body>
+</html>

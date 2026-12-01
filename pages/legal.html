@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legal &amp; Compliance | XCM Store</title>
+  <meta name="description" content="Terms of Service, Privacy Policy, and Digital Warranty / Refund Policy for XCM Store." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container-narrow">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Policies &amp; Marketplace Compliance</h1>
+          <p class="section-sub">Governing XCM Network official inventory and approved creator sales.</p>
+        </div>
+      </div>
+
+      <div class="filter-tabs" style="margin-bottom:22px;">
+        <button type="button" class="tab-btn" data-legal-tab="terms">Terms of Service</button>
+        <button type="button" class="tab-btn" data-legal-tab="privacy">Privacy Policy</button>
+        <button type="button" class="tab-btn" data-legal-tab="refund">Warranty &amp; Refund Policy</button>
+      </div>
+
+      <div id="legal-content" class="card"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import { initLayout } from '../js/utils.js';
+
+    initLayout({});
+    let activeTab = new URLSearchParams(window.location.search).get('tab') || 'terms';
+
+    const sections = {
+      terms: `
+        <h2 class="font-display" style="margin:0 0 12px;">Terms of Service</h2>
+        <p class="text-muted">By placing an order or listing digital goods on XCM Store (store.xcmnetwork.com), you agree to comply with manual bank verification procedures, Discord ticket handover rules, and anti-fraud policies.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">1. Manual Bank Escrow &amp; Order Codes</h3>
+        <p class="text-muted">Every checkout generates an 8-digit order verification code. Customers must wire funds within the payment deadline window and reference the exact 8-digit code.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">2. Account Security &amp; Access</h3>
+        <p class="text-muted">Customers are responsible for securing transferred account emails and passwords immediately after delivery confirmation in Discord.</p>
+      `,
+      privacy: `
+        <h2 class="font-display" style="margin:0 0 12px;">Privacy Policy</h2>
+        <p class="text-muted">XCM Store respects customer privacy and strictly limits access to personal records and payment documentation via Firebase Security Rules.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">1. Private Storage Vault</h3>
+        <p class="text-muted">Uploaded payment slip images are placed under private paths scoped strictly to your authenticated Firebase user ID and verified order ID.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">2. Authentication Credentials</h3>
+        <p class="text-muted">Passwords are handled exclusively by Firebase Authentication and are never stored in Cloud Firestore documents.</p>
+      `,
+      refund: `
+        <h2 class="font-display" style="margin:0 0 12px;">Warranty &amp; Refund Policy</h2>
+        <p class="text-muted">All gaming accounts, subscriptions, and digital services carry the warranty window explicitly stated on their listing page.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">1. Full Replacement Guarantee</h3>
+        <p class="text-muted">If an account experiences an issue covered by its active warranty period, XCM Support will issue an equivalent replacement or store credit after ticket inspection.</p>
+        <h3 style="font-size:15px;margin:18px 0 6px;">2. Rejected Bank Transfers</h3>
+        <p class="text-muted">Orders whose wire receipts cannot be reconciled or are rejected prior to fulfillment are eligible for bank return minus applicable banking charges.</p>
+      `,
+    };
+
+    function renderLegal() {
+      document.querySelectorAll('[data-legal-tab]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-legal-tab') === activeTab);
+      });
+      document.getElementById('legal-content').innerHTML = sections[activeTab] || sections.terms;
+    }
+
+    document.querySelectorAll('[data-legal-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.getAttribute('data-legal-tab');
+        renderLegal();
+      });
+    });
+
+    renderLegal();
+  </script>
+</body>
+</html>

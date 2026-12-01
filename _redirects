@@ -1,0 +1,18 @@
+# Netlify static route helpers for XCM Store
+/home                  /index.html                200
+/catalog               /pages/products.html       200
+/products              /pages/products.html       200
+/product-details       /pages/product-details.html 200
+/cart                  /pages/cart.html           200
+/checkout              /pages/checkout.html       200
+/login                 /pages/login.html          200
+/register              /pages/register.html       200
+/dashboard             /pages/dashboard.html      200
+/seller                /pages/seller.html         200
+/admin                 /pages/admin.html          200
+/track                 /pages/track.html          200
+/support               /pages/support.html        200
+/legal                 /pages/legal.html          200
+/terms                 /pages/legal.html          200
+/privacy               /pages/legal.html          200
+/refund-policy         /pages/legal.html          200

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Track 8-Digit Order | XCM Store</title>
+  <meta name="description" content="Look up any XCM Store order by its unique 8-digit verification code or Order ID and upload your bank transfer slip." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+  <link rel="stylesheet" href="../css/dashboard.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container-narrow">
+      <div class="section-head" style="margin-bottom:20px;">
+        <div>
+          <h1 class="section-title">8-Digit Order Verification Tracker</h1>
+          <p class="section-sub">Enter your 8-digit order verification code or Order ID to check real-time status or upload your bank slip.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:24px;">
+        <form id="track-search-form" style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input type="text" class="input font-mono" id="track-code-input" placeholder="Enter 8-digit code (e.g. 48291034)" style="flex:1;min-width:220px;" required />
+          <button type="submit" class="btn btn-primary">Verify &amp; Track</button>
+        </form>
+      </div>
+
+      <div id="track-result-root"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import { auth, fetchProtectedBlobUrl } from '../js/firebase-config.js';
+    import {
+      initLayout,
+      escapeHtml,
+      fetchBankDetails,
+      formatCurrency,
+      formatDate,
+      getStatusBadgeClass,
+      showToast,
+    } from '../js/utils.js';
+    import { getOrderByIdOrCode } from '../js/orders.js';
+    import { validatePaymentSlipFile, uploadOrderPaymentSlip } from '../js/checkout.js';
+
+    initLayout({ activeNav: 'track' });
+
+    const codeInput = document.getElementById('track-code-input');
+    const resultRoot = document.getElementById('track-result-root');
+    const initialCode = new URLSearchParams(window.location.search).get('code');
+
+    async function lookupAndRender(code) {
+      resultRoot.innerHTML = '<div class="card" style="text-align:center;">Looking up order record...</div>';
+      try {
+        const order = await getOrderByIdOrCode(code);
+        const bank = order.bankSnapshot || (await fetchBankDetails());
+        const fbUser = auth.currentUser;
+        const isOwner = Boolean(order._isOwner || (fbUser && order.buyerUid === fbUser.uid));
+
+        resultRoot.innerHTML = `
+          <div class="card" style="margin-bottom:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+              <div>
+                <div class="text-dim" style="font-size:11.5px;">ORDER VERIFICATION CODE</div>
+                <div class="font-mono text-gold" style="font-size:26px;font-weight:800;">#${escapeHtml(order.orderCode)}</div>
+              </div>
+              <span class="status-badge ${getStatusBadgeClass(order.status)}">${escapeHtml(order.status)}</span>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:18px;">
+              <div style="padding:14px;border-radius:10px;background:#0d0d11;border:1px solid var(--border-subtle);">
+                <div class="text-dim" style="font-size:11px;margin-bottom:6px;">ORDER SUMMARY</div>
+                ${(order.items || [])
+                  .map(
+                    (i) => `<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+                              <span>${escapeHtml(i.productName)} × ${i.quantity}</span>
+                              <span class="font-mono">${formatCurrency(i.totalPrice)}</span>
+                            </div>`
+                  )
+                  .join('')}
+                <div style="border-top:1px solid var(--border-subtle);margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;font-weight:700;">
+                  <span>Total Due</span>
+                  <span class="font-mono text-gold">${formatCurrency(order.finalPrice)}</span>
+                </div>
+              </div>
+
+              <div style="padding:14px;border-radius:10px;background:#0d0d11;border:1px solid var(--border-subtle);font-size:12.5px;">
+                <div class="text-dim" style="font-size:11px;margin-bottom:6px;">WIRE DESTINATION</div>
+                <div><strong>${escapeHtml(bank.bankName)}</strong></div>
+                <div>${escapeHtml(bank.accountHolder)}</div>
+                <div class="font-mono text-gold">${escapeHtml(bank.accountNumber)}</div>
+                ${
+                  order.discordTicketNumber
+                    ? `<div class="alert alert-success" style="margin-top:10px;padding:8px 10px;">
+                        Discord Ticket Assigned: <strong class="font-mono">${escapeHtml(order.discordTicketNumber)}</strong>
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <h3 style="margin:0 0 12px;font-size:15px;">Order Verification Timeline</h3>
+            <div class="timeline" style="margin-bottom:18px;">
+              ${(order.statusHistory || [])
+                .map(
+                  (step) => `
+                <div class="timeline-step">
+                  <div>
+                    <strong>${escapeHtml(step.status)}</strong> · <span class="text-dim" style="font-size:11.5px;">${formatDate(step.timestamp)}</span>
+                    <div class="text-muted" style="font-size:12.5px;">${escapeHtml(step.notes || '')}</div>
+                  </div>
+                </div>`
+                )
+                .join('')}
+            </div>
+
+            ${
+              isOwner
+                ? `<div style="border-top:1px solid var(--border-subtle);padding-top:18px;">
+                    <h3 style="margin:0 0 8px;font-size:15px;">${(order.paymentSlipFileId || order.paymentSlipUrl) ? 'Receipt Slip On File (Upload Replacement)' : 'Upload Bank Transfer Receipt Slip'}</h3>
+                    ${
+                      order.paymentSlipUrl
+                        ? `<p class="font-mono text-dim" style="font-size:11px;">Vault File Reference: ${escapeHtml(order.paymentSlipFileId || 'Attached')}</p>
+                           <div id="track-slip-loading" class="text-dim" style="font-size:12px;margin-bottom:10px;">Loading private receipt image...</div>
+                           <img id="track-slip-img" alt="Uploaded Slip" class="slip-preview-img hidden" style="margin-bottom:14px;" />`
+                        : ''
+                    }
+                    <form id="track-slip-form" style="display:flex;flex-direction:column;gap:12px;">
+                      <input type="file" class="input" id="track-slip-file" accept="image/png,image/jpeg,image/webp" required />
+                      <input type="text" class="input" id="track-slip-notes" placeholder="Optional transfer note..." />
+                      <button type="submit" class="btn btn-primary btn-sm" id="track-slip-btn" style="align-self:flex-start;">Upload Receipt to Private Vault</button>
+                    </form>
+                  </div>`
+                : `<div class="alert" style="font-size:12px;">
+                    Note: Private receipt images and upload controls are accessible strictly when signed in as the verified order owner.
+                  </div>`
+            }
+          </div>
+        `;
+
+        if (isOwner) {
+          if (order.paymentSlipUrl) {
+            const imgEl = document.getElementById('track-slip-img');
+            const loadEl = document.getElementById('track-slip-loading');
+            fetchProtectedBlobUrl(order.paymentSlipUrl)
+              .then((blobUrl) => {
+                if (blobUrl && imgEl) {
+                  imgEl.src = blobUrl;
+                  imgEl.classList.remove('hidden');
+                }
+                loadEl?.remove();
+              })
+              .catch(() => {
+                if (loadEl) loadEl.textContent = 'Sign in as the order owner to preview private receipt image.';
+              });
+          }
+          const fInput = document.getElementById('track-slip-file');
+          fInput?.addEventListener('change', () => {
+            const err = validatePaymentSlipFile(fInput.files?.[0]);
+            if (err) {
+              showToast(err, 'error');
+              fInput.value = '';
+            }
+          });
+          document.getElementById('track-slip-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('track-slip-btn');
+            btn.disabled = true;
+            btn.textContent = 'Uploading...';
+            try {
+              await uploadOrderPaymentSlip(
+                order,
+                fInput.files?.[0],
+                document.getElementById('track-slip-notes').value
+              );
+              showToast('Receipt uploaded securely!', 'success');
+              await lookupAndRender(order.orderCode);
+            } catch (err) {
+              showToast(err.message || 'Slip upload failed.', 'error');
+              btn.disabled = false;
+              btn.textContent = 'Upload Receipt to Private Vault';
+            }
+          });
+        }
+      } catch (err) {
+        resultRoot.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message || 'Order not found.')}</div>`;
+      }
+    }
+
+    document.getElementById('track-search-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      lookupAndRender(codeInput.value);
+    });
+
+    if (initialCode) {
+      codeInput.value = initialCode;
+      lookupAndRender(initialCode);
+    }
+  </script>
+</body>
+</html>

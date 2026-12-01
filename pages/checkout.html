@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank Wire Checkout &amp; Receipt Upload | XCM Store</title>
+  <meta name="description" content="Generate your unique 8-digit XCM order code, review bank transfer instructions, and upload your receipt slip securely to hosting persistent storage." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Manual Bank Wire Checkout</h1>
+          <p class="section-sub">Step 1: Generate 8-Digit Order Code · Step 2: Transfer &amp; Upload Receipt Slip</p>
+        </div>
+      </div>
+
+      <div id="checkout-root">
+        <div class="card" style="text-align:center;padding:48px;">Checking authentication &amp; cart...</div>
+      </div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import { auth } from '../js/firebase-config.js';
+    import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+    import { getCurrentUserProfile } from '../js/auth.js';
+    import {
+      initLayout,
+      escapeHtml,
+      fetchBankDetails,
+      formatCurrency,
+      pageUrl,
+      showToast,
+    } from '../js/utils.js';
+    import {
+      getCart,
+      getAppliedCoupon,
+      calculateCartTotals,
+    } from '../js/cart.js';
+    import {
+      placeOrder,
+      validatePaymentSlipFile,
+      uploadOrderPaymentSlip,
+    } from '../js/checkout.js';
+
+    initLayout({});
+    const root = document.getElementById('checkout-root');
+    let placedOrder = null;
+
+    function renderPaymentUploadStep(order) {
+      const bank = order.bankSnapshot || {};
+      root.innerHTML = `
+        <div class="checkout-grid">
+          <div style="display:flex;flex-direction:column;gap:18px;">
+            <div class="order-code-box">
+              <div class="text-muted" style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;">Your Unique 8-Digit Wire Reference</div>
+              <div class="order-code-digits text-gold" style="margin:8px 0;">${escapeHtml(order.orderCode)}</div>
+              <p class="text-muted" style="margin:0 0 12px;font-size:12.5px;">Include this exact 8-digit code in your bank transfer memo or remarks.</p>
+              <button type="button" class="btn btn-secondary btn-sm" id="copy-order-code-btn">Copy 8-Digit Code</button>
+            </div>
+
+            <div class="card">
+              <h3 style="margin:0 0 12px;font-size:16px;">Corporate Bank Wire Instructions</h3>
+              <div style="display:grid;gap:8px;font-size:13px;">
+                <div><span class="text-dim">Bank Name:</span> <strong>${escapeHtml(bank.bankName)}</strong></div>
+                <div><span class="text-dim">Account Holder:</span> <strong>${escapeHtml(bank.accountHolder)}</strong></div>
+                <div><span class="text-dim">Account Number:</span> <strong class="font-mono text-gold">${escapeHtml(bank.accountNumber)}</strong></div>
+                <div><span class="text-dim">Branch:</span> <span>${escapeHtml(bank.branch)}</span></div>
+                <div><span class="text-dim">Amount Due:</span> <strong class="font-mono text-emerald" style="font-size:16px;">${formatCurrency(order.finalPrice)}</strong></div>
+              </div>
+              <pre style="margin:14px 0 0;padding:12px;border-radius:8px;background:#0d0d11;border:1px solid var(--border-subtle);white-space:pre-wrap;font-family:inherit;font-size:12px;" class="text-muted">${escapeHtml(bank.paymentInstructions || '')}</pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0 0 8px;font-size:17px;">Upload Payment Slip Receipt</h3>
+            <p class="text-muted" style="margin:0 0 14px;font-size:12.5px;">
+              Uploads privately to XCM persistent hosting storage bound to your verified order &amp; account. Images only (PNG, JPG, WEBP &lt; 5 MB).
+            </p>
+
+            <form id="slip-upload-form" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="form-group">
+                <label class="form-label">Receipt Screenshot (PNG, JPG, WEBP &lt; 5MB)</label>
+                <input type="file" class="input" id="slip-file-input" accept="image/png,image/jpeg,image/webp" required />
+              </div>
+
+              <div id="slip-preview-wrap" class="hidden" style="text-align:center;">
+                <img id="slip-preview-img" alt="Receipt Preview" style="max-height:220px;margin:0 auto;border-radius:10px;border:1px solid var(--border-subtle);" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Transfer Notes (Optional)</label>
+                <input type="text" class="input" id="slip-notes-input" placeholder="e.g. Sent via instant bank app" />
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg btn-block" id="slip-submit-btn">Upload Payment Slip →</button>
+              <a href="${pageUrl('track.html')}?code=${encodeURIComponent(order.orderCode)}" class="btn btn-secondary btn-block">Track Order Later</a>
+            </form>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('copy-order-code-btn')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(order.orderCode);
+          showToast(`Order code ${order.orderCode} copied.`, 'success');
+        } catch {
+          showToast(`Order code: ${order.orderCode}`, 'info');
+        }
+      });
+
+      const fileInput = document.getElementById('slip-file-input');
+      fileInput?.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        const err = validatePaymentSlipFile(file);
+        if (err) {
+          showToast(err, 'error');
+          fileInput.value = '';
+          document.getElementById('slip-preview-wrap').classList.add('hidden');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById('slip-preview-img').src = reader.result;
+          document.getElementById('slip-preview-wrap').classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('slip-upload-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = fileInput.files?.[0];
+        const btn = document.getElementById('slip-submit-btn');
+        btn.disabled = true;
+        btn.textContent = 'Uploading Privately...';
+        try {
+          const updated = await uploadOrderPaymentSlip(
+            order,
+            file,
+            document.getElementById('slip-notes-input').value,
+            order.discordUsername
+          );
+          showToast('Payment slip uploaded securely! Redirecting to tracker...', 'success');
+          window.location.href = `${pageUrl('track.html')}?code=${encodeURIComponent(updated.orderCode || order.orderCode)}`;
+        } catch (err) {
+          showToast(err.message || 'Receipt upload failed.', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Upload Payment Slip →';
+        }
+      });
+    }
+
+    onAuthStateChanged(auth, async (fbUser) => {
+      if (placedOrder) return;
+
+      if (!fbUser) {
+        root.innerHTML = `
+          <div class="card" style="max-width:480px;margin:0 auto;text-align:center;padding:42px 24px;">
+            <h2 class="font-display" style="margin:0 0 8px;">Sign In Required for Checkout</h2>
+            <p class="text-muted" style="margin:0 0 18px;">
+              Orders and private payment receipts are bound to your verified Firebase account ID.
+            </p>
+            <a href="${pageUrl('login.html')}?redirect=checkout.html" class="btn btn-primary btn-block">Sign In / Continue with Google</a>
+          </div>
+        `;
+        return;
+      }
+
+      const cart = getCart();
+      if (cart.length === 0) {
+        root.innerHTML = `
+          <div class="card" style="text-align:center;padding:48px 24px;">
+            <h2 class="font-display">Your Cart is Empty</h2>
+            <p class="text-muted">Add a digital product or service before checking out.</p>
+            <a href="${pageUrl('products.html')}" class="btn btn-primary">Browse Products</a>
+          </div>
+        `;
+        return;
+      }
+
+      const [profile, bank] = await Promise.all([
+        getCurrentUserProfile(fbUser),
+        fetchBankDetails(),
+      ]);
+      const coupon = getAppliedCoupon();
+      const totals = calculateCartTotals(cart, coupon);
+
+      root.innerHTML = `
+        <div class="checkout-grid">
+          <div class="card">
+            <h3 style="margin:0 0 14px;font-size:18px;">Customer &amp; Discord Delivery Details</h3>
+            <form id="checkout-form" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="form-group">
+                <label class="form-label">Full Name</label>
+                <input type="text" class="input" name="customerName" value="${escapeHtml(profile?.name || fbUser.displayName || '')}" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Account Email (Verified)</label>
+                <input type="email" class="input" name="customerEmail" value="${escapeHtml(fbUser.email || '')}" readonly />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">Discord Username (For Ticket Delivery)</label>
+                  <input type="text" class="input" name="discordUsername" value="${escapeHtml(profile?.discordTag || '')}" placeholder="username or tag" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Phone / WhatsApp</label>
+                  <input type="tel" class="input" name="phone" value="${escapeHtml(profile?.phone || '')}" placeholder="+1 555 0100" required />
+                </div>
+              </div>
+              <div class="alert alert-warning" style="font-size:12px;">
+                Bank Transfer Target: <strong>${escapeHtml(bank.bankName)}</strong> · Deadline: ${Number(bank.paymentDeadlineHours || 24)} Hours after order creation.
+              </div>
+              <button type="submit" class="btn btn-primary btn-lg" id="place-order-btn">Generate 8-Digit Order &amp; Wire Details →</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0 0 14px;font-size:17px;">Cart Summary (${cart.length} item${cart.length === 1 ? '' : 's'})</h3>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+              ${cart
+                .map(
+                  (i) => `
+                <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;">
+                  <span>${escapeHtml(i.name)} × ${i.quantity}${i.selectedPackage ? ` (${escapeHtml(i.selectedPackage.name)})` : ''}</span>
+                  <span class="font-mono">${formatCurrency(i.unitPrice * i.quantity)}</span>
+                </div>`
+                )
+                .join('')}
+            </div>
+            <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;" class="text-muted">
+                <span>Subtotal</span><span class="font-mono">${formatCurrency(totals.originalTotal)}</span>
+              </div>
+              ${
+                coupon
+                  ? `<div style="display:flex;justify-content:space-between;" class="text-emerald">
+                      <span>Coupon (${escapeHtml(coupon.code)})</span><span class="font-mono">-${formatCurrency(totals.discountAmount)}</span>
+                    </div>`
+                  : ''
+              }
+              <div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin-top:4px;">
+                <span>Total Wire Amount</span>
+                <span class="font-mono text-gold">${formatCurrency(totals.finalTotal)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('checkout-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('place-order-btn');
+        btn.disabled = true;
+        btn.textContent = 'Generating Secure 8-Digit Order...';
+        const fd = new FormData(e.target);
+        try {
+          placedOrder = await placeOrder({
+            customerName: String(fd.get('customerName')),
+            customerEmail: String(fd.get('customerEmail')),
+            discordUsername: String(fd.get('discordUsername')),
+            phone: String(fd.get('phone')),
+          });
+          showToast(`Order #${placedOrder.orderCode} created!`, 'success');
+          renderPaymentUploadStep(placedOrder);
+        } catch (err) {
+          showToast(err.message || 'Could not place order.', 'error');
+          btn.disabled = false;
+          btn.textContent = 'Generate 8-Digit Order & Wire Details →';
+        }
+      });
+    });
+  </script>
+</body>
+</html>

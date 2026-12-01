@@ -1,0 +1,81 @@
+/* ==========================================================================
+   XCM STORE — Responsive Breakpoints (Mobile & Tablet)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero-grid,
+  .details-grid,
+  .checkout-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .container,
+  .container-narrow {
+    padding: 0 16px;
+  }
+
+  .nav-links {
+    display: none;
+  }
+
+  .mobile-toggle {
+    display: inline-flex;
+  }
+
+  .hero-title {
+    font-size: 32px;
+  }
+
+  .hero-search {
+    flex-direction: column;
+  }
+
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .promo-banner {
+    padding: 24px 20px;
+  }
+
+  .auth-wrapper {
+    margin: 24px 16px;
+    padding: 22px;
+  }
+}
+
+@media (max-width: 540px) {
+  .grid-4,
+  .grid-2,
+  .footer-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .navbar-row {
+    gap: 10px;
+  }
+
+  .brand-wordmark {
+    font-size: 16px;
+  }
+
+  .order-code-digits {
+    font-size: 24px;
+    letter-spacing: 0.12em;
+  }
+}

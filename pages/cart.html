@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopping Cart | XCM Store</title>
+  <meta name="description" content="Review your selected digital items, apply promo coupons like XCM25, and proceed to bank wire checkout." />
+  <link rel="icon" type="image/png" href="../assets/icons/xcm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/responsive.css" />
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Your Digital Cart</h1>
+          <p class="section-sub">Review items and apply promotional coupons before generating your 8-digit order code.</p>
+        </div>
+        <a href="products.html" class="btn btn-secondary btn-sm">Continue Shopping</a>
+      </div>
+
+      <div id="cart-root"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script type="module">
+    import {
+      initLayout,
+      escapeHtml,
+      formatCurrency,
+      pageUrl,
+      resolveAssetUrl,
+      showToast,
+    } from '../js/utils.js';
+    import {
+      getCart,
+      updateCartQuantity,
+      removeFromCart,
+      getAppliedCoupon,
+      removeAppliedCoupon,
+      validateAndApplyCoupon,
+      calculateCartTotals,
+    } from '../js/cart.js';
+
+    initLayout({});
+    const root = document.getElementById('cart-root');
+
+    function renderCart() {
+      const items = getCart();
+      const coupon = getAppliedCoupon();
+      const totals = calculateCartTotals(items, coupon);
+
+      if (items.length === 0) {
+        root.innerHTML = `
+          <div class="card" style="text-align:center;padding:56px 24px;">
+            <div style="font-size:38px;margin-bottom:10px;">🛒</div>
+            <h2 class="font-display" style="margin:0 0 8px;">Your Cart is Empty</h2>
+            <p class="text-muted" style="margin:0 0 20px;">Explore Gaming Accounts, Discord Nitro, Server Boosts, or Digital Services.</p>
+            <a href="${pageUrl('products.html')}" class="btn btn-primary">Browse Catalog</a>
+          </div>
+        `;
+        return;
+      }
+
+      root.innerHTML = `
+        <div class="checkout-grid">
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            ${items
+              .map(
+                (item) => `
+              <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+                <img
+                  src="${escapeHtml(resolveAssetUrl(item.image))}"
+                  alt="${escapeHtml(item.name)}"
+                  style="width:88px;height:68px;object-fit:cover;border-radius:10px;"
+                />
+                <div style="flex:1;min-width:200px;">
+                  <a href="${pageUrl('product-details.html')}?id=${encodeURIComponent(item.productId)}" style="font-weight:600;color:#fff;">
+                    ${escapeHtml(item.name)}
+                  </a>
+                  ${item.selectedPackage ? `<div class="text-gold" style="font-size:12px;">Tier: ${escapeHtml(item.selectedPackage.name)}</div>` : ''}
+                  <div class="text-dim" style="font-size:11.5px;">${escapeHtml(item.sellerName)} · ${escapeHtml(item.warranty)}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-qty-delta="-1" data-pid="${escapeHtml(item.productId)}" data-pkg="${escapeHtml(item.selectedPackage?.name || '')}" data-cur="${item.quantity}">-</button>
+                  <span class="font-mono" style="min-width:22px;text-align:center;">${item.quantity}</span>
+                  <button type="button" class="btn btn-secondary btn-sm" data-qty-delta="1" data-pid="${escapeHtml(item.productId)}" data-pkg="${escapeHtml(item.selectedPackage?.name || '')}" data-cur="${item.quantity}">+</button>
+                </div>
+                <div style="text-align:right;min-width:90px;">
+                  <div class="font-mono" style="font-weight:700;">${formatCurrency(item.unitPrice * item.quantity)}</div>
+                  <button type="button" class="btn btn-ghost btn-sm text-rose" data-remove-pid="${escapeHtml(item.productId)}" data-pkg="${escapeHtml(item.selectedPackage?.name || '')}">Remove</button>
+                </div>
+              </div>`
+              )
+              .join('')}
+          </div>
+
+          <div class="card" style="position:sticky;top:90px;">
+            <h3 style="margin:0 0 14px;font-size:18px;">Order Summary</h3>
+
+            <form id="cart-coupon-form" style="display:flex;gap:8px;margin-bottom:14px;">
+              <input type="text" class="input font-mono" id="cart-coupon-input" placeholder="Coupon (e.g. XCM25)" value="${escapeHtml(coupon?.code || '')}" />
+              <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+            </form>
+
+            ${
+              coupon
+                ? `<div class="alert alert-success" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                    <span>Applied <strong class="font-mono">${escapeHtml(coupon.code)}</strong> (-${formatCurrency(totals.discountAmount)})</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="remove-coupon-btn">Remove</button>
+                  </div>`
+                : ''
+            }
+
+            <div style="display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;">
+                <span class="text-muted">Subtotal</span>
+                <span class="font-mono">${formatCurrency(totals.originalTotal)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;">
+                <span class="text-muted">Coupon Discount</span>
+                <span class="font-mono text-emerald">-${formatCurrency(totals.discountAmount)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:17px;font-weight:700;margin-top:4px;">
+                <span>Total Due</span>
+                <span class="font-mono text-gold">${formatCurrency(totals.finalTotal)}</span>
+              </div>
+            </div>
+
+            <a href="checkout.html" class="btn btn-primary btn-lg btn-block">Proceed to Bank Wire Checkout →</a>
+          </div>
+        </div>
+      `;
+
+      root.querySelectorAll('[data-qty-delta]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-pid');
+          const pkg = btn.getAttribute('data-pkg');
+          const nextQty = Number(btn.getAttribute('data-cur')) + Number(btn.getAttribute('data-qty-delta'));
+          updateCartQuantity(pid, pkg, nextQty);
+          renderCart();
+        });
+      });
+
+      root.querySelectorAll('[data-remove-pid]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          removeFromCart(btn.getAttribute('data-remove-pid'), btn.getAttribute('data-pkg'));
+          renderCart();
+        });
+      });
+
+      document.getElementById('cart-coupon-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = document.getElementById('cart-coupon-input').value;
+        try {
+          const applied = await validateAndApplyCoupon(code);
+          showToast(`Coupon ${applied.code} applied!`, 'success');
+          renderCart();
+        } catch (err) {
+          showToast(err.message || 'Invalid coupon.', 'error');
+        }
+      });
+
+      document.getElementById('remove-coupon-btn')?.addEventListener('click', () => {
+        removeAppliedCoupon();
+        renderCart();
+      });
+    }
+
+    renderCart();
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "xcm-store",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "XCM Store HTML5, CSS3, Vanilla JavaScript, Firebase Auth & Persistent Hosting Storage marketplace",
+  "scripts": {
+    "dev": "node server.js",
+    "build": "node scripts/build-dist.mjs",
+    "start": "node server.js",
+    "lint": "node scripts/check-js.mjs"
+  },
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "firebase-admin": "^14.5.1"
+  }
+}
